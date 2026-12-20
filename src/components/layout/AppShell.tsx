@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useStudy } from "@/context/StudyContext";
+import type { AiProvider } from "@/context/StudyContext";
 import { useTheme } from "@/context/ThemeContext";
 import { createClient } from "@/lib/supabase/client";
 import type { ScoringSystem } from "@/types/database";
@@ -63,11 +64,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     toggleTimer,
     geminiApiKey,
     setGeminiApiKey,
+    deepseekApiKey,
+    setDeepseekApiKey,
+    aiProvider,
+    setAiProvider,
   } = useStudy();
 
   const [showNewExamModal, setShowNewExamModal] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
+  const [modalProvider, setModalProvider] = useState<AiProvider>(aiProvider);
   const [tempKey, setTempKey] = useState(geminiApiKey);
+
+  const activeAiKey =
+    aiProvider === "deepseek" ? deepseekApiKey : geminiApiKey;
+  const modalKey =
+    modalProvider === "deepseek" ? deepseekApiKey : geminiApiKey;
 
   // New exam form
   const [examTitle, setExamTitle] = useState("");
@@ -100,6 +111,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const nowIso = clientNow.toISOString();
     return flashcards.filter((f) => f.next_review_at <= nowIso).length;
   }, [flashcards, clientNow]);
+
+  function openAiModal() {
+    setModalProvider(aiProvider);
+    setTempKey(aiProvider === "deepseek" ? deepseekApiKey : geminiApiKey);
+    setShowAiModal(true);
+  }
+
+  function switchProvider(provider: AiProvider) {
+    setModalProvider(provider);
+    setTempKey(provider === "deepseek" ? deepseekApiKey : geminiApiKey);
+  }
 
   async function handleLogout() {
     const supabase = createClient();
@@ -262,24 +284,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <button
             type="button"
-            onClick={() => {
-              setTempKey(geminiApiKey);
-              setShowAiModal(true);
-            }}
+            onClick={openAiModal}
             className="w-full flex items-center justify-between rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-900/90 dark:hover:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 transition cursor-pointer"
           >
             <span className="flex items-center gap-2">
               <KeyRound className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-              IA Gemini
+              IA
             </span>
             <span
               className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                geminiApiKey
+                activeAiKey
                   ? "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                   : "bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
               }`}
             >
-              {geminiApiKey ? "Chave ativa" : "Configurar"}
+              {activeAiKey
+                ? `${aiProvider === "deepseek" ? "DeepSeek" : "Gemini"} ativo`
+                : "Configurar"}
             </span>
           </button>
 
@@ -419,12 +440,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <button
               type="button"
-              onClick={() => {
-                setTempKey(geminiApiKey);
-                setShowAiModal(true);
-              }}
+              onClick={openAiModal}
               className="md:hidden p-2 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300"
-              title="Configurar IA Gemini"
+              title="Configurar IA"
             >
               <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             </button>
@@ -599,14 +617,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Modal Chave Opcional Gemini IA */}
+      {/* Modal Configuração de IA */}
       {showAiModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                Assistente IA Híbrido (Gemini)
+                Assistente de IA
               </h2>
               <button
                 type="button"
@@ -616,41 +634,101 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <X className="w-5 h-5" />
               </button>
             </div>
+
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               O Bizu Tracker funciona 100% manualmente (inclusive com parser
-              local de editais). Se quiser usar IA para verticalizar textos
-              complexos de PDF e transformar questões erradas em Bizus +
-              Flashcards automaticamente, informe sua chave do Google AI Studio
-              abaixo (ou defina{" "}
-              <code className="text-indigo-600 dark:text-indigo-300 font-semibold">
-                GEMINI_API_KEY
-              </code>{" "}
-              no{" "}
-              <code className="text-indigo-600 dark:text-indigo-300 font-semibold">
-                .env.local
-              </code>
-              ).
+              local de editais). Para usar IA na verticalização de textos de
+              PDF e na transformação de questões erradas em Bizus + Flashcards,
+              escolha o provedor e informe a chave correspondente.
             </p>
+
+            {/* Seletor de Provedor */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => switchProvider("gemini")}
+                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition cursor-pointer ${
+                  modalProvider === "gemini"
+                    ? "bg-indigo-50 dark:bg-indigo-600/15 border-indigo-400 dark:border-indigo-500/50 text-indigo-700 dark:text-indigo-300"
+                    : "bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-400"
+                }`}
+              >
+                Google Gemini
+              </button>
+              <button
+                type="button"
+                onClick={() => switchProvider("deepseek")}
+                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition cursor-pointer ${
+                  modalProvider === "deepseek"
+                    ? "bg-indigo-50 dark:bg-indigo-600/15 border-indigo-400 dark:border-indigo-500/50 text-indigo-700 dark:text-indigo-300"
+                    : "bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-400"
+                }`}
+              >
+                DeepSeek
+              </button>
+            </div>
+
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Chave Gemini API (salva apenas neste navegador)
+                {modalProvider === "deepseek"
+                  ? "Chave DeepSeek API (salva apenas neste navegador)"
+                  : "Chave Gemini API (salva apenas neste navegador)"}
               </label>
               <input
                 type="password"
                 value={tempKey}
                 onChange={(e) => setTempKey(e.target.value)}
-                placeholder="AIzaSy..."
+                placeholder={
+                  modalProvider === "deepseek"
+                    ? "sk-..."
+                    : "AIzaSy..."
+                }
                 className="w-full rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
               />
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                {modalProvider === "deepseek" ? (
+                  <>
+                    Obtenha sua chave em{" "}
+                    <span className="text-indigo-600 dark:text-indigo-300 font-semibold">
+                      platform.deepseek.com
+                    </span>{" "}
+                    ou defina{" "}
+                    <code className="text-indigo-600 dark:text-indigo-300 font-semibold">
+                      DEEPSEEK_API_KEY
+                    </code>{" "}
+                    no{" "}
+                    <code className="text-indigo-600 dark:text-indigo-300 font-semibold">
+                      .env.local
+                    </code>
+                    .
+                  </>
+                ) : (
+                  <>
+                    Obtenha sua chave no Google AI Studio ou defina{" "}
+                    <code className="text-indigo-600 dark:text-indigo-300 font-semibold">
+                      GEMINI_API_KEY
+                    </code>{" "}
+                    no{" "}
+                    <code className="text-indigo-600 dark:text-indigo-300 font-semibold">
+                      .env.local
+                    </code>
+                    .
+                  </>
+                )}
+              </p>
             </div>
+
             <div className="flex justify-end gap-2">
-              {geminiApiKey && (
+              {modalKey && (
                 <button
                   type="button"
                   onClick={() => {
-                    setGeminiApiKey("");
+                    if (modalProvider === "deepseek") {
+                      setDeepseekApiKey("");
+                    } else {
+                      setGeminiApiKey("");
+                    }
                     setTempKey("");
-                    setShowAiModal(false);
                   }}
                   className="px-3.5 py-2 rounded-xl border border-rose-300 dark:border-rose-500/40 text-xs text-rose-600 dark:text-rose-300 hover:bg-rose-500/10 cursor-pointer"
                 >
@@ -660,7 +738,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => {
-                  setGeminiApiKey(tempKey);
+                  if (modalProvider === "deepseek") {
+                    setDeepseekApiKey(tempKey);
+                  } else {
+                    setGeminiApiKey(tempKey);
+                  }
+                  setAiProvider(modalProvider);
                   setShowAiModal(false);
                 }}
                 className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white cursor-pointer"

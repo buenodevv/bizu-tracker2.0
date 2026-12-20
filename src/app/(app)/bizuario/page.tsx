@@ -62,6 +62,8 @@ function BizuarioContent() {
     summaries,
     flashcards,
     geminiApiKey,
+    deepseekApiKey,
+    aiProvider,
     refreshData,
   } = useStudy();
 
@@ -153,9 +155,13 @@ function BizuarioContent() {
       const tp = topics.find((t) => t.id === topicId);
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
+        "x-ai-provider": aiProvider,
       };
       if (geminiApiKey) {
         headers["x-gemini-api-key"] = geminiApiKey;
+      }
+      if (deepseekApiKey) {
+        headers["x-deepseek-api-key"] = deepseekApiKey;
       }
 
       const res = await fetch("/api/ai/question-to-bizu", {

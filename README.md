@@ -6,7 +6,7 @@ Aplicativo Web Responsivo + **PWA** (computador e celular) sincronizado na nuvem
 
 1. **Edital Verticalizado (`/edital`)**:
    - Controle de **Teoria**, **Revisão** e **Questões** por tópico com cálculo automático de `% de acertos`.
-   - Verticalizador híbrido: cole o texto do PDF para separar os tópicos instantaneamente via parser local ou estruturar múltiplas matérias com **Gemini IA**.
+   - Verticalizador híbrido: cole o texto do PDF para separar os tópicos instantaneamente via parser local ou estruturar múltiplas matérias com **IA (Gemini ou DeepSeek)**.
 2. **Ciclo de Estudos Inteligente (`/ciclo`)**:
    - Cálculo proporcional de blocos ponderado por **Peso na Prova × Nº de Questões × Nível de Domínio & Taxa Real de Acertos**, intercalando disciplinas automaticamente.
 3. **Cronômetro de Horas Líquidas & Pomodoro (`/cronometro`)**:
@@ -25,4 +25,4 @@ npm install
 npm run dev
 ```
 
-Acesse `http://localhost:3000`. As chaves do projeto Supabase (`NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) já estão configuradas no `.env.local`. Para ativar o assistente opcional de IA, defina `GEMINI_API_KEY` no `.env.local` ou insira diretamente no botão **IA Gemini** dentro do app.
+Acesse `http://localhost:3000`. As chaves do projeto Supabase (`NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) já estão configuradas no `.env.local`. Para ativar o assistente opcional de IA, defina `GEMINI_API_KEY` (ou `DEEPSEEK_API_KEY`) no `.env.local`, ou insira a chave diretamente no botão **IA** dentro do app e escolha o provedor desejado.

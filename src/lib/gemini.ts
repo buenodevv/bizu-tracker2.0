@@ -87,7 +87,7 @@ export async function generateStructuredContentWithFallback(params: {
 
       if (info.isAuthError) {
         throw new Error(
-          "Chave da API Gemini inválida. Verifique a chave cadastrada no botão 'IA Gemini'."
+          "Chave da API Gemini inválida. Verifique a chave cadastrada nas configurações de IA."
         );
       }
 

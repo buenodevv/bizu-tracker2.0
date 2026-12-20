@@ -3,6 +3,20 @@ import { Type } from "@google/genai";
 import { createClient } from "@/lib/supabase/server";
 import { parseTopicsFromRawText } from "@/lib/edital-text-parser";
 import { generateStructuredContentWithFallback } from "@/lib/gemini";
+import { generateStructuredContentWithDeepSeek } from "@/lib/deepseek";
+
+const DEEPSEEK_JSON_SHAPE = `{
+  "subjects": [
+    {
+      "name": "string (nome da disciplina)",
+      "weight": "number (peso no edital, ex: 1, 2, 3)",
+      "questionsCount": "number (número previsto de questões)",
+      "topics": [
+        { "code": "string (numeração do tópico)", "title": "string (título curto do tópico)" }
+      ]
+    }
+  ]
+}`;
 
 export async function POST(request: Request) {
   try {
@@ -23,8 +37,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const headerKey = request.headers.get("x-gemini-api-key")?.trim();
-    const apiKey = headerKey || process.env.GEMINI_API_KEY?.trim();
+    const provider =
+      request.headers.get("x-ai-provider")?.trim() || "gemini";
+    const geminiKey =
+      request.headers.get("x-gemini-api-key")?.trim() ||
+      process.env.GEMINI_API_KEY?.trim();
+    const deepseekKey =
+      request.headers.get("x-deepseek-api-key")?.trim() ||
+      process.env.DEEPSEEK_API_KEY?.trim();
+
+    const apiKey = provider === "deepseek" ? deepseekKey : geminiKey;
 
     if (!apiKey) {
       const topics = parseTopicsFromRawText(rawText);
@@ -50,8 +72,22 @@ Texto do edital:
 ${rawText.slice(0, 25000)}
 """`;
 
+    if (provider === "deepseek") {
+      const { text, modelUsed } = await generateStructuredContentWithDeepSeek({
+        apiKey: apiKey!,
+        prompt,
+        jsonShape: DEEPSEEK_JSON_SHAPE,
+      });
+      const parsed = JSON.parse(text || '{"subjects":[]}');
+      return NextResponse.json({
+        mode: "deepseek_ai",
+        modelUsed,
+        subjects: parsed.subjects || [],
+      });
+    }
+
     const { response, modelUsed } = await generateStructuredContentWithFallback({
-      apiKey,
+      apiKey: apiKey!,
       prompt,
       config: {
         responseMimeType: "application/json",

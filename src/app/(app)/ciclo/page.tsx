@@ -8,6 +8,7 @@ import {
   ArrowUp,
   Check,
   CheckCircle2,
+  Eraser,
   Loader2,
   Play,
   Plus,
@@ -214,6 +215,25 @@ export default function CicloPage() {
     await refreshData();
   }
 
+  async function handleResetCycle() {
+    if (!activeCycle) return;
+    const confirmed = window.confirm(
+      "Zerar todo o progresso deste ciclo? Os minutos concluídos de todos os blocos voltarão a zero e a rodada será reiniciada em #1. O histórico de sessões de estudo é preservado."
+    );
+    if (!confirmed) return;
+    await Promise.all([
+      supabase
+        .from("study_cycles")
+        .update({ current_round: 1 })
+        .eq("id", activeCycle.id),
+      supabase
+        .from("cycle_blocks")
+        .update({ completed_minutes: 0 })
+        .eq("cycle_id", activeCycle.id),
+    ]);
+    await refreshData();
+  }
+
   const totalTargetMin = cycleBlocks.reduce(
     (a, b) => a + b.target_minutes,
     0
@@ -260,6 +280,17 @@ export default function CicloPage() {
               >
                 <RotateCcw className="w-4 h-4" />
                 Iniciar Rodada #{activeCycle.current_round + 1}
+              </button>
+            )}
+
+            {activeCycle && cycleBlocks.length > 0 && (
+              <button
+                type="button"
+                onClick={handleResetCycle}
+                className="rounded-xl bg-white hover:bg-rose-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-rose-300 dark:border-rose-500/40 px-4 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300 inline-flex items-center gap-2 shadow-sm dark:shadow-none cursor-pointer"
+              >
+                <Eraser className="w-4 h-4" />
+                Zerar Ciclo
               </button>
             )}
           </div>

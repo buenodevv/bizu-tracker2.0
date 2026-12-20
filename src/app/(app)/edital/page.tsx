@@ -47,6 +47,8 @@ export default function EditalPage() {
     subjects,
     topics,
     geminiApiKey,
+    deepseekApiKey,
+    aiProvider,
     refreshData,
     startBlockTimer,
   } = useStudy();
@@ -202,9 +204,13 @@ export default function EditalPage() {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
+        "x-ai-provider": aiProvider,
       };
       if (geminiApiKey) {
         headers["x-gemini-api-key"] = geminiApiKey;
+      }
+      if (deepseekApiKey) {
+        headers["x-deepseek-api-key"] = deepseekApiKey;
       }
 
       const res = await fetch("/api/ai/parse-edital", {
@@ -830,7 +836,9 @@ export default function EditalPage() {
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Cole o texto copiado do PDF do edital (funciona via Parser
-                  Local instantâneo ou com IA Gemini para múltiplas matérias).
+                  Local instantâneo ou com IA{" "}
+                  {aiProvider === "deepseek" ? "DeepSeek" : "Gemini"} para
+                  múltiplas matérias).
                 </p>
               </div>
               <button
@@ -896,7 +904,7 @@ export default function EditalPage() {
                 ) : (
                   <Sparkles className="w-3.5 h-3.5" />
                 )}
-                Estruturar com IA Gemini
+                Estruturar com IA {aiProvider === "deepseek" ? "DeepSeek" : "Gemini"}
               </button>
             </div>
 

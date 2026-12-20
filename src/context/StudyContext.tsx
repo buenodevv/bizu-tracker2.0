@@ -51,6 +51,10 @@ const DEFAULT_TIMER: ActiveTimerState = {
 const TIMER_STORAGE_KEY = "bizu_tracker_active_timer_v1";
 const EXAM_STORAGE_KEY = "bizu_tracker_active_exam_v1";
 const GEMINI_STORAGE_KEY = "bizu_tracker_gemini_key_v1";
+const DEEPSEEK_STORAGE_KEY = "bizu_tracker_deepseek_key_v1";
+const AI_PROVIDER_STORAGE_KEY = "bizu_tracker_ai_provider_v1";
+
+export type AiProvider = "gemini" | "deepseek";
 
 export interface RecordSessionInput {
   subjectId: string;
@@ -82,6 +86,10 @@ interface StudyContextValue {
   flashcards: Flashcard[];
   geminiApiKey: string;
   setGeminiApiKey: (key: string) => void;
+  deepseekApiKey: string;
+  setDeepseekApiKey: (key: string) => void;
+  aiProvider: AiProvider;
+  setAiProvider: (provider: AiProvider) => void;
   selectExam: (examId: string) => void;
   refreshData: () => Promise<void>;
   createExam: (input: {
@@ -165,6 +173,23 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       return "";
     }
   });
+  const [deepseekApiKey, setDeepseekApiKeyState] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return localStorage.getItem(DEEPSEEK_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [aiProvider, setAiProviderState] = useState<AiProvider>(() => {
+    if (typeof window === "undefined") return "gemini";
+    try {
+      const saved = localStorage.getItem(AI_PROVIDER_STORAGE_KEY);
+      return saved === "deepseek" ? "deepseek" : "gemini";
+    } catch {
+      return "gemini";
+    }
+  });
   const [timer, setTimer] = useState<ActiveTimerState>(() => {
     if (typeof window === "undefined") return DEFAULT_TIMER;
     try {
@@ -243,6 +268,28 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       } else {
         localStorage.removeItem(GEMINI_STORAGE_KEY);
       }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const setDeepseekApiKey = useCallback((key: string) => {
+    setDeepseekApiKeyState(key);
+    try {
+      if (key.trim()) {
+        localStorage.setItem(DEEPSEEK_STORAGE_KEY, key.trim());
+      } else {
+        localStorage.removeItem(DEEPSEEK_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const setAiProvider = useCallback((provider: AiProvider) => {
+    setAiProviderState(provider);
+    try {
+      localStorage.setItem(AI_PROVIDER_STORAGE_KEY, provider);
     } catch {
       // Ignore
     }
@@ -897,6 +944,10 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     flashcards,
     geminiApiKey,
     setGeminiApiKey,
+    deepseekApiKey,
+    setDeepseekApiKey,
+    aiProvider,
+    setAiProvider,
     selectExam,
     refreshData,
     createExam,

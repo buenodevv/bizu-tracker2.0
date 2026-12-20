@@ -153,25 +153,18 @@ function BizuarioContent() {
     try {
       const sub = subjects.find((s) => s.id === effectiveSubjectId);
       const tp = topics.find((t) => t.id === topicId);
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        "x-ai-provider": aiProvider,
-      };
-      if (geminiApiKey) {
-        headers["x-gemini-api-key"] = geminiApiKey;
-      }
-      if (deepseekApiKey) {
-        headers["x-deepseek-api-key"] = deepseekApiKey;
-      }
+      const activeKey = aiProvider === "deepseek" ? deepseekApiKey : geminiApiKey;
 
       const res = await fetch("/api/ai/question-to-bizu", {
         method: "POST",
-        headers,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           questionStatement,
           subjectName: sub?.name || "",
           topicTitle: tp?.title || "",
           examBoard,
+          aiProvider,
+          apiKey: activeKey,
         }),
       });
 

@@ -202,23 +202,15 @@ export default function EditalPage() {
     }
     setParsingAi(true);
     try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        "x-ai-provider": aiProvider,
-      };
-      if (geminiApiKey) {
-        headers["x-gemini-api-key"] = geminiApiKey;
-      }
-      if (deepseekApiKey) {
-        headers["x-deepseek-api-key"] = deepseekApiKey;
-      }
-
+      const activeKey = aiProvider === "deepseek" ? deepseekApiKey : geminiApiKey;
       const res = await fetch("/api/ai/parse-edital", {
         method: "POST",
-        headers,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rawText: rawEditalText,
           subjectName: targetSubjectName,
+          aiProvider,
+          apiKey: activeKey,
         }),
       });
 

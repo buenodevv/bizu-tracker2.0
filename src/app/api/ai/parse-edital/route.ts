@@ -3,7 +3,8 @@ import { Type } from "@google/genai";
 import { createClient } from "@/lib/supabase/server";
 import { parseTopicsFromRawText } from "@/lib/edital-text-parser";
 import { generateStructuredContentWithFallback } from "@/lib/gemini";
-import { generateStructuredContentWithDeepSeek } from "@/lib/deepseek";
+import { generateStructuredContentWithDeepSeek, extractJsonObject } from "@/lib/deepseek";
+import { resolveAiRequest } from "@/lib/ai-resolve";
 
 const DEEPSEEK_JSON_SHAPE = `{
   "subjects": [
@@ -37,16 +38,17 @@ export async function POST(request: Request) {
       );
     }
 
-    const provider =
-      request.headers.get("x-ai-provider")?.trim() || "gemini";
-    const geminiKey =
-      request.headers.get("x-gemini-api-key")?.trim() ||
-      process.env.GEMINI_API_KEY?.trim();
-    const deepseekKey =
-      request.headers.get("x-deepseek-api-key")?.trim() ||
-      process.env.DEEPSEEK_API_KEY?.trim();
-
-    const apiKey = provider === "deepseek" ? deepseekKey : geminiKey;
+    const resolution = resolveAiRequest({
+      bodyProvider:
+        typeof body?.aiProvider === "string" ? body.aiProvider : null,
+      bodyApiKey: typeof body?.apiKey === "string" ? body.apiKey : null,
+      providerHeader: request.headers.get("x-ai-provider"),
+      geminiHeader: request.headers.get("x-gemini-api-key"),
+      deepseekHeader: request.headers.get("x-deepseek-api-key"),
+      envGeminiKey: process.env.GEMINI_API_KEY,
+      envDeepseekKey: process.env.DEEPSEEK_API_KEY,
+    });
+    const { provider, apiKey } = resolution;
 
     if (!apiKey) {
       const topics = parseTopicsFromRawText(rawText);
@@ -74,11 +76,11 @@ ${rawText.slice(0, 25000)}
 
     if (provider === "deepseek") {
       const { text, modelUsed } = await generateStructuredContentWithDeepSeek({
-        apiKey: apiKey!,
+        apiKey,
         prompt,
         jsonShape: DEEPSEEK_JSON_SHAPE,
       });
-      const parsed = JSON.parse(text || '{"subjects":[]}');
+      const parsed = JSON.parse(extractJsonObject(text) || '{"subjects":[]}');
       return NextResponse.json({
         mode: "deepseek_ai",
         modelUsed,
@@ -87,7 +89,7 @@ ${rawText.slice(0, 25000)}
     }
 
     const { response, modelUsed } = await generateStructuredContentWithFallback({
-      apiKey: apiKey!,
+      apiKey,
       prompt,
       config: {
         responseMimeType: "application/json",

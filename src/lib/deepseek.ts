@@ -9,6 +9,16 @@ function sleep(ms: number) {
 }
 
 /**
+ * Mascara uma chave para exibição segura em mensagens de erro (ex: "sk-…a02").
+ */
+export function maskKey(key: string): string {
+  if (!key) return "(vazia)";
+  const trimmed = key.trim();
+  if (trimmed.length <= 8) return `…${trimmed.slice(-4)}`;
+  return `${trimmed.slice(0, 3)}…${trimmed.slice(-4)}`;
+}
+
+/**
  * Extrai o JSON de respostas que ocasionalmente vêm cercadas por fences de
  * markdown (```json ... ```) ou com texto introdutório.
  */
@@ -106,6 +116,9 @@ async function callDeepSeek(params: {
       // Ignora corpo não-JSON
     }
     const info = classifyDeepSeekError(res.status, body);
+    if (info.kind === "auth") {
+      info.message = `Chave da API DeepSeek inválida (chave usada: ${maskKey(params.apiKey)}). Verifique a chave cadastrada nas configurações de IA.`;
+    }
     const err = new Error(info.message) as Error & {
       deepseekKind?: string;
       status?: number;

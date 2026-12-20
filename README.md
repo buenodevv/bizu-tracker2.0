@@ -26,3 +26,10 @@ npm run dev
 ```
 
 Acesse `http://localhost:3000`. As chaves do projeto Supabase (`NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) já estão configuradas no `.env.local`. Para ativar o assistente opcional de IA, defina `GEMINI_API_KEY` (ou `DEEPSEEK_API_KEY`) no `.env.local`, ou insira a chave diretamente no botão **IA** dentro do app e escolha o provedor desejado.
+
+## IA em Produção (Docker / EasyPanel)
+
+O `.env.local` é ignorado pelo build (`dockerignore` exclui `.env.*`), então as chaves de IA **não vão junto para a imagem**. No ambiente de produção, faça um destes dois:
+
+1. **Recomendado** — defina `DEEPSEEK_API_KEY` (e/ou `GEMINI_API_KEY`) como **variável de ambiente do container** no painel (EasyPanel → seu app → Environment/Variáveis). Como são variáveis de servidor, são lidas em tempo de execução sem precisar rebuild.
+2. **Alternativa** — abra o app em produção, clique em **IA** e informe a chave do provedor escolhido. A chave fica salva apenas no navegador de quem a inseriu.

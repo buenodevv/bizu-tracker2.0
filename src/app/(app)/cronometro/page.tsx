@@ -71,6 +71,14 @@ export default function CronometroPage() {
     [cycleBlocks, timer.subjectId]
   );
 
+  const topicLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of topics) {
+      map.set(t.id, `${t.code ? `${t.code} - ` : ""}${t.title}`);
+    }
+    return map;
+  }, [topics]);
+
   if (loading) {
     return (
       <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
@@ -372,18 +380,30 @@ export default function CronometroPage() {
                 </label>
                 <select
                   value={timer.cycleBlockId}
-                  onChange={(e) =>
-                    updateTimerConfig({ cycleBlockId: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const blockId = e.target.value;
+                    const block = matchingBlocks.find((b) => b.id === blockId);
+                    const firstTopicId = block?.topic_ids?.[0] ?? "";
+                    updateTimerConfig({
+                      cycleBlockId: blockId,
+                      ...(firstTopicId ? { topicId: firstTopicId } : {}),
+                    });
+                  }}
                   className="w-full rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
                 >
                   <option value="">Não abater do ciclo</option>
-                  {matchingBlocks.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      Bloco #{b.order_index + 1} ({b.completed_minutes}/
-                      {b.target_minutes} min) — {b.focus_hint}
-                    </option>
-                  ))}
+                  {matchingBlocks.map((b) => {
+                    const topicLabel = (b.topic_ids || [])
+                      .map((id) => topicLabelById.get(id))
+                      .filter(Boolean)
+                      .join(", ");
+                    return (
+                      <option key={b.id} value={b.id}>
+                        Bloco #{b.order_index + 1} ({b.completed_minutes}/
+                        {b.target_minutes} min) — {topicLabel || b.focus_hint}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             )}

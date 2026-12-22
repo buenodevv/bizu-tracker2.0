@@ -678,6 +678,9 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           weight: Number(s.weight),
           questionsCount: s.questions_count,
           proficiencyLevel: s.proficiency_level,
+          topics: (insertedTopics || [])
+            .filter((t) => t.subject_id === s.id)
+            .map((t) => ({ id: t.id, code: t.code, title: t.title })),
         })),
         { weeklyHoursGoal: 20, blockDurationMinutes: 60 }
       );
@@ -702,6 +705,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             order_index: b.orderIndex,
             target_minutes: b.targetMinutes,
             focus_hint: b.focusHint,
+            topic_ids: b.topicIds,
           }))
         );
       }

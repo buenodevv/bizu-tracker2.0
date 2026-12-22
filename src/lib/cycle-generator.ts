@@ -1,3 +1,9 @@
+export interface TopicCycleInput {
+  id: string;
+  code?: string;
+  title?: string;
+}
+
 export interface SubjectCycleInput {
   id: string;
   name: string;
@@ -5,12 +11,15 @@ export interface SubjectCycleInput {
   questionsCount: number; // Nº de questões previstas na prova
   proficiencyLevel: number; // 1 (Muito difícil / Iniciante) a 5 (Dominada)
   accuracyRate?: number | null; // 0..100 caso já tenha histórico de questões
+  topics?: TopicCycleInput[]; // Tópicos do edital, na ordem (verticalizado)
 }
 
 export interface CycleGeneratorOptions {
   weeklyHoursGoal: number;
   blockDurationMinutes: number; // ex: 50, 60, 90
   minBlocksPerSubject?: number;
+  /** Índice da rodada (0 = primeira rodada) para rotacionar a fila de tópicos. */
+  roundIndex?: number;
 }
 
 export interface GeneratedCycleBlock {
@@ -19,6 +28,8 @@ export interface GeneratedCycleBlock {
   orderIndex: number;
   targetMinutes: number;
   focusHint: string;
+  /** Tópicos do edital atribuídos a este bloco (normalmente um por bloco). */
+  topicIds: string[];
 }
 
 export interface SubjectAllocationSummary {
@@ -77,6 +88,42 @@ function pickFocusHint(
   return blockSequenceForSubject % 2 === 0
     ? "Bateria de Questões + Revisão"
     : "Teoria Direcionada + Questões";
+}
+
+/**
+ * Distribui os tópicos de cada disciplina entre os blocos de uma rodada.
+ *
+ * Cada bloco recebe exatamente um tópico quando a disciplina possui tópicos
+ * cadastrados. A fila é circular e avança conforme a rodada:
+ *   - rodada 1 (roundIndex 0): tópicos 0..B-1
+ *   - rodada 2 (roundIndex 1): tópicos B..2B-1
+ *   - ... dando a volta ao chegar ao final da lista.
+ * onde B é o número de blocos da disciplina na rodada.
+ */
+export function assignTopicsByRound(
+  blocks: ReadonlyArray<{ subjectId: string }>,
+  topicsBySubject: Record<string, ReadonlyArray<{ id: string }>>,
+  roundIndex = 0
+): string[][] {
+  const totals: Record<string, number> = {};
+  for (const block of blocks) {
+    totals[block.subjectId] = (totals[block.subjectId] ?? 0) + 1;
+  }
+
+  const seen: Record<string, number> = {};
+  return blocks.map((block) => {
+    const list = topicsBySubject[block.subjectId] ?? [];
+    const occurrence = seen[block.subjectId] ?? 0;
+    seen[block.subjectId] = occurrence + 1;
+
+    if (list.length === 0) return [];
+
+    const total = totals[block.subjectId] || 1;
+    const index =
+      (((roundIndex * total + occurrence) % list.length) + list.length) %
+      list.length;
+    return [list[index].id];
+  });
 }
 
 /**
@@ -201,12 +248,27 @@ export function generateStudyCycle(
         chosen.used,
         chosen.subject.accuracyRate
       ),
+      topicIds: [],
     });
 
     chosen.remaining -= 1;
     chosen.used += 1;
     lastSubjectId = chosen.subject.id;
   }
+
+  // 4. Distribui os tópicos do edital em cada bloco, respeitando a rodada
+  const topicsBySubject: Record<string, ReadonlyArray<{ id: string }>> = {};
+  for (const sub of subjects) {
+    topicsBySubject[sub.id] = sub.topics ?? [];
+  }
+  const topicAssignments = assignTopicsByRound(
+    blocks,
+    topicsBySubject,
+    options.roundIndex ?? 0
+  );
+  blocks.forEach((block, index) => {
+    block.topicIds = topicAssignments[index] ?? [];
+  });
 
   return {
     blocks,

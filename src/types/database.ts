@@ -22,6 +22,7 @@ export type Database = {
           order_index: number;
           subject_id: string;
           target_minutes: number;
+          topic_ids: string[];
           updated_at: string;
           user_id: string;
         };
@@ -34,6 +35,7 @@ export type Database = {
           order_index?: number;
           subject_id: string;
           target_minutes?: number;
+          topic_ids?: string[];
           updated_at?: string;
           user_id?: string;
         };
@@ -46,6 +48,7 @@ export type Database = {
           order_index?: number;
           subject_id?: string;
           target_minutes?: number;
+          topic_ids?: string[];
           updated_at?: string;
           user_id?: string;
         };

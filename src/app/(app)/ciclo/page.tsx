@@ -20,7 +20,21 @@ import {
 import { useStudy } from "@/context/StudyContext";
 import { createClient } from "@/lib/supabase/client";
 import { EmptyExamState } from "@/components/common/EmptyExamState";
-import { generateStudyCycle } from "@/lib/cycle-generator";
+import {
+  assignTopicsByRound,
+  generateStudyCycle,
+} from "@/lib/cycle-generator";
+
+function friendlyCycleError(message: string): string {
+  if (
+    /topic_ids/i.test(message) ||
+    /schema cache/i.test(message) ||
+    /column .* does not exist/i.test(message)
+  ) {
+    return "A coluna de tópicos do ciclo ainda não existe no banco. Execute no SQL Editor do Supabase o conteúdo de supabase/migrations/002_cycle_block_topics.sql e tente novamente.";
+  }
+  return message;
+}
 
 export default function CicloPage() {
   const router = useRouter();
@@ -45,9 +59,11 @@ export default function CicloPage() {
   );
   const [showGenerator, setShowGenerator] = useState(false);
   const [savingCycle, setSavingCycle] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [manualSubId, setManualSubId] = useState("");
   const [manualMin, setManualMin] = useState(60);
+  const [manualTopicId, setManualTopicId] = useState("");
 
   const weeklyHours =
     customWeeklyHours ??
@@ -56,6 +72,27 @@ export default function CicloPage() {
   const blockMinutes =
     customBlockMinutes ?? (activeCycle?.block_duration_minutes || 60);
   const effectiveManualSubId = manualSubId || subjects[0]?.id || "";
+
+  const topicById = useMemo(() => {
+    const map = new Map<string, (typeof topics)[number]>();
+    for (const topic of topics) map.set(topic.id, topic);
+    return map;
+  }, [topics]);
+
+  const topicsBySubject = useMemo(() => {
+    const map: Record<string, Array<{ id: string }>> = {};
+    for (const topic of topics) {
+      const list = map[topic.subject_id];
+      if (list) list.push({ id: topic.id });
+      else map[topic.subject_id] = [{ id: topic.id }];
+    }
+    return map;
+  }, [topics]);
+
+  const manualSubjectTopics = useMemo(
+    () => topics.filter((t) => t.subject_id === effectiveManualSubId),
+    [topics, effectiveManualSubId]
+  );
 
   const subjectInputs = useMemo(() => {
     return subjects.map((sub) => {
@@ -78,6 +115,7 @@ export default function CicloPage() {
         questionsCount: sub.questions_count,
         proficiencyLevel: sub.proficiency_level,
         accuracyRate,
+        topics: subTopics,
       };
     });
   }, [subjects, sessions, topics]);
@@ -105,19 +143,27 @@ export default function CicloPage() {
   async function handleGenerateAndSaveCycle() {
     if (!activeExam || previewCycle.blocks.length === 0) return;
     setSavingCycle(true);
+    setSaveError(null);
     try {
       let cycleId = activeCycle?.id;
       if (cycleId) {
-        await supabase
+        const { error: updateError } = await supabase
           .from("study_cycles")
           .update({
             weekly_hours_goal: weeklyHours,
             block_duration_minutes: blockMinutes,
+            current_round: 1,
           })
           .eq("id", cycleId);
-        await supabase.from("cycle_blocks").delete().eq("cycle_id", cycleId);
+        if (updateError) throw new Error(updateError.message);
+
+        const { error: deleteError } = await supabase
+          .from("cycle_blocks")
+          .delete()
+          .eq("cycle_id", cycleId);
+        if (deleteError) throw new Error(deleteError.message);
       } else {
-        const { data: newCycle } = await supabase
+        const { data: newCycle, error: createError } = await supabase
           .from("study_cycles")
           .insert({
             exam_id: activeExam.id,
@@ -128,23 +174,36 @@ export default function CicloPage() {
           })
           .select("*")
           .single();
-        cycleId = newCycle?.id;
+        if (createError || !newCycle) {
+          throw new Error(createError?.message || "Erro ao criar o ciclo.");
+        }
+        cycleId = newCycle.id;
       }
 
       if (cycleId) {
-        await supabase.from("cycle_blocks").insert(
-          previewCycle.blocks.map((b) => ({
-            cycle_id: cycleId!,
-            subject_id: b.subjectId,
-            order_index: b.orderIndex,
-            target_minutes: b.targetMinutes,
-            focus_hint: b.focusHint,
-          }))
-        );
+        const { error: insertError } = await supabase
+          .from("cycle_blocks")
+          .insert(
+            previewCycle.blocks.map((b) => ({
+              cycle_id: cycleId!,
+              subject_id: b.subjectId,
+              order_index: b.orderIndex,
+              target_minutes: b.targetMinutes,
+              focus_hint: b.focusHint,
+              topic_ids: b.topicIds,
+            }))
+          );
+        if (insertError) throw new Error(insertError.message);
       }
 
       setShowGenerator(false);
       await refreshData();
+    } catch (err) {
+      setSaveError(
+        friendlyCycleError(
+          err instanceof Error ? err.message : "Erro ao salvar o ciclo."
+        )
+      );
     } finally {
       setSavingCycle(false);
     }
@@ -196,41 +255,97 @@ export default function CicloPage() {
       order_index: cycleBlocks.length,
       target_minutes: Math.max(15, Number(manualMin) || 60),
       focus_hint: "Bloco Personalizado",
+      topic_ids: manualTopicId ? [manualTopicId] : [],
     });
+    setManualTopicId("");
     await refreshData();
   }
 
   async function handleAdvanceRound() {
     if (!activeCycle) return;
-    await Promise.all([
-      supabase
-        .from("study_cycles")
-        .update({ current_round: activeCycle.current_round + 1 })
-        .eq("id", activeCycle.id),
-      supabase
-        .from("cycle_blocks")
-        .update({ completed_minutes: 0 })
-        .eq("cycle_id", activeCycle.id),
-    ]);
+    setSaveError(null);
+    const nextRound = activeCycle.current_round + 1;
+    // Avança a fila de tópicos de cada disciplina para a próxima rodada.
+    const assignments = assignTopicsByRound(
+      cycleBlocks.map((b) => ({ subjectId: b.subject_id })),
+      topicsBySubject,
+      nextRound - 1
+    );
+
+    const { error: roundError } = await supabase
+      .from("study_cycles")
+      .update({ current_round: nextRound })
+      .eq("id", activeCycle.id);
+    if (roundError) {
+      setSaveError(friendlyCycleError(roundError.message));
+      return;
+    }
+
+    const { error: resetError } = await supabase
+      .from("cycle_blocks")
+      .update({ completed_minutes: 0 })
+      .eq("cycle_id", activeCycle.id);
+    if (resetError) {
+      setSaveError(friendlyCycleError(resetError.message));
+      return;
+    }
+
+    const results = await Promise.all(
+      cycleBlocks.map((block, index) =>
+        supabase
+          .from("cycle_blocks")
+          .update({ topic_ids: assignments[index] ?? [] })
+          .eq("id", block.id)
+      )
+    );
+    const topicError = results.find((r) => r.error)?.error;
+    if (topicError) setSaveError(friendlyCycleError(topicError.message));
+
     await refreshData();
   }
 
   async function handleResetCycle() {
     if (!activeCycle) return;
     const confirmed = window.confirm(
-      "Zerar todo o progresso deste ciclo? Os minutos concluídos de todos os blocos voltarão a zero e a rodada será reiniciada em #1. O histórico de sessões de estudo é preservado."
+      "Zerar todo o progresso deste ciclo? Os minutos concluídos de todos os blocos voltarão a zero, a fila de tópicos volta ao início e a rodada será reiniciada em #1. O histórico de sessões de estudo é preservado."
     );
     if (!confirmed) return;
-    await Promise.all([
-      supabase
-        .from("study_cycles")
-        .update({ current_round: 1 })
-        .eq("id", activeCycle.id),
-      supabase
-        .from("cycle_blocks")
-        .update({ completed_minutes: 0 })
-        .eq("cycle_id", activeCycle.id),
-    ]);
+    setSaveError(null);
+    const firstRoundAssignments = assignTopicsByRound(
+      cycleBlocks.map((b) => ({ subjectId: b.subject_id })),
+      topicsBySubject,
+      0
+    );
+
+    const { error: roundError } = await supabase
+      .from("study_cycles")
+      .update({ current_round: 1 })
+      .eq("id", activeCycle.id);
+    if (roundError) {
+      setSaveError(friendlyCycleError(roundError.message));
+      return;
+    }
+
+    const { error: resetError } = await supabase
+      .from("cycle_blocks")
+      .update({ completed_minutes: 0 })
+      .eq("cycle_id", activeCycle.id);
+    if (resetError) {
+      setSaveError(friendlyCycleError(resetError.message));
+      return;
+    }
+
+    const results = await Promise.all(
+      cycleBlocks.map((block, index) =>
+        supabase
+          .from("cycle_blocks")
+          .update({ topic_ids: firstRoundAssignments[index] ?? [] })
+          .eq("id", block.id)
+      )
+    );
+    const topicError = results.find((r) => r.error)?.error;
+    if (topicError) setSaveError(friendlyCycleError(topicError.message));
+
     await refreshData();
   }
 
@@ -254,8 +369,9 @@ export default function CicloPage() {
             Ciclo de Estudos Inteligente
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Estude sem rigidez de horários fixos: se imprevistos acontecerem,
-            você continua exatamente do próximo bloco da fila.
+            Cada bloco aponta para um tópico do edital. Ao concluir a rodada,
+            avance para a próxima: a fila de tópicos de cada matéria segue em
+            sequência, sem rigidez de horários.
           </p>
         </div>
 
@@ -276,6 +392,7 @@ export default function CicloPage() {
               <button
                 type="button"
                 onClick={handleAdvanceRound}
+                title="Zera os minutos da rodada e avança a fila de tópicos de cada matéria"
                 className="rounded-xl bg-white hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-emerald-300 dark:border-emerald-500/40 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-2 shadow-sm dark:shadow-none cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -296,6 +413,12 @@ export default function CicloPage() {
           </div>
         )}
       </div>
+
+      {saveError && (
+        <div className="rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 p-3 text-xs text-rose-700 dark:text-rose-300">
+          {saveError}
+        </div>
+      )}
 
       {subjects.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-slate-900/70 border border-dashed border-slate-300 dark:border-slate-800 p-10 text-center space-y-3 shadow-sm dark:shadow-none">
@@ -328,7 +451,9 @@ export default function CicloPage() {
                   </h2>
                   <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                     Matérias de maior peso e menor taxa de acerto ganham mais
-                    blocos e são intercaladas para evitar fadiga mental.
+                    blocos e são intercaladas para evitar fadiga mental. Os
+                    tópicos de cada matéria entram na fila em sequência e
+                    avançam a cada rodada.
                   </p>
                 </div>
               </div>
@@ -400,6 +525,49 @@ export default function CicloPage() {
                 </div>
               </div>
 
+              {/* Prévia da fila de tópicos por bloco */}
+              <div className="space-y-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Fila de Tópicos por Bloco (rodada #1):
+                </span>
+                <div className="max-h-56 overflow-y-auto rounded-xl bg-white/70 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+                  {previewCycle.blocks.map((b, i) => {
+                    const tp = b.topicIds[0]
+                      ? topicById.get(b.topicIds[0])
+                      : undefined;
+                    return (
+                      <div
+                        key={i}
+                        className="flex items-start gap-2 px-3 py-1.5 text-xs"
+                      >
+                        <span className="w-5 shrink-0 font-mono text-slate-400">
+                          {i + 1}.
+                        </span>
+                        <span className="w-36 shrink-0 truncate font-semibold text-slate-700 dark:text-slate-200">
+                          {b.subjectName}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-slate-300">
+                          {tp
+                            ? `${tp.code ? `${tp.code} - ` : ""}${tp.title}`
+                            : "Sem tópico cadastrado"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+                {previewCycle.blocks.every((b) => b.topicIds.length === 0) && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                    Nenhum tópico cadastrado ainda. Cadastre os tópicos no
+                    Edital Verticalizado para distribuí-los nos blocos.
+                  </p>
+                )}
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Ao aplicar, a fila de blocos é recriada e a rodada volta para
+                  #1. Use &quot;Iniciar Rodada&quot; para avançar a fila de
+                  tópicos sem recalcular.
+                </p>
+              </div>
+
               <div className="flex justify-end gap-2">
                 {activeCycle && cycleBlocks.length > 0 && (
                   <button
@@ -464,6 +632,12 @@ export default function CicloPage() {
                       (block.completed_minutes / block.target_minutes) * 100
                     )
                   );
+                  const blockTopics = (block.topic_ids || []).flatMap(
+                    (topicId) => {
+                      const tp = topicById.get(topicId);
+                      return tp ? [tp] : [];
+                    }
+                  );
 
                   return (
                     <div
@@ -491,6 +665,36 @@ export default function CicloPage() {
                             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                               {block.focus_hint || "Teoria + Questões"}
                             </p>
+                            {blockTopics.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {blockTopics.map((tp) => {
+                                  const topicDone =
+                                    tp.theory_done &&
+                                    tp.review_done &&
+                                    tp.questions_done;
+                                  return (
+                                    <span
+                                      key={tp.id}
+                                      title={tp.title}
+                                      className={`inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${
+                                        topicDone
+                                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+                                          : "border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300"
+                                      }`}
+                                    >
+                                      {tp.code ? (
+                                        <span className="font-mono">
+                                          {tp.code}
+                                        </span>
+                                      ) : null}
+                                      <span className="truncate">
+                                        {tp.title}
+                                      </span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -566,8 +770,17 @@ export default function CicloPage() {
                           <button
                             type="button"
                             onClick={() => {
+                              const pendingTopic = blockTopics.find(
+                                (tp) =>
+                                  !(
+                                    tp.theory_done &&
+                                    tp.review_done &&
+                                    tp.questions_done
+                                  )
+                              );
                               startBlockTimer({
                                 subjectId: sub.id,
+                                topicId: (pendingTopic ?? blockTopics[0])?.id,
                                 cycleBlockId: block.id,
                                 studyType: block.focus_hint
                                   .toLowerCase()
@@ -599,12 +812,29 @@ export default function CicloPage() {
                 </span>
                 <select
                   value={effectiveManualSubId}
-                  onChange={(e) => setManualSubId(e.target.value)}
+                  onChange={(e) => {
+                    setManualSubId(e.target.value);
+                    setManualTopicId("");
+                  }}
                   className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
                 >
                   {subjects.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={manualTopicId}
+                  onChange={(e) => setManualTopicId(e.target.value)}
+                  title="Tópico do edital para este bloco (opcional)"
+                  className="flex-1 min-w-0 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                >
+                  <option value="">Sem tópico específico</option>
+                  {manualSubjectTopics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.code ? `${t.code} - ` : ""}
+                      {t.title}
                     </option>
                   ))}
                 </select>

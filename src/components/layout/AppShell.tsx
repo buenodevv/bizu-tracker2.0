@@ -25,6 +25,7 @@ import {
 import { useStudy } from "@/context/StudyContext";
 import type { AiProvider } from "@/context/StudyContext";
 import { useTheme } from "@/context/ThemeContext";
+import { AppCredits } from "@/components/common/AppCredits";
 import { createClient } from "@/lib/supabase/client";
 import type { ScoringSystem } from "@/types/database";
 
@@ -462,6 +463,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 px-4 sm:px-8 py-6 max-w-7xl w-full mx-auto">
           {children}
         </main>
+
+        <AppCredits className="px-4 sm:px-8 pb-6 pt-2 max-w-7xl w-full mx-auto" />
       </div>
 
       {/* Bottom Navigation Mobile (PWA) */}

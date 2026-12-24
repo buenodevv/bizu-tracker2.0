@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { useTheme } from "@/context/ThemeContext";
+import { AppCredits } from "@/components/common/AppCredits";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -326,6 +327,7 @@ export default function LoginPage() {
               </button>
             </form>
           </div>
+          <AppCredits />
         </div>
       </div>
     </div>

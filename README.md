@@ -41,3 +41,9 @@ As migrações ficam em `supabase/migrations/`. Depois de atualizar o projeto, e
 
 - `001_initial_schema.sql` — schema inicial e políticas RLS.
 - `002_cycle_block_topics.sql` — adiciona a coluna `topic_ids` aos blocos do ciclo (tópicos distribuídos por bloco). **Necessária para o ciclo por tópicos.**
+
+## Créditos e contato
+
+Idealizado e desenvolvido por **Rodrigo Bueno**.
+
+Sugestões e críticas: [buenodevv@gmail.com](mailto:buenodevv@gmail.com?subject=Bizu%20Tracker%20%E2%80%94%20sugest%C3%B5es%20e%20cr%C3%ADticas)

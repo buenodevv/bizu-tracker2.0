@@ -1,11 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { APP_AUTHOR, APP_CONTACT_EMAIL } from "@/lib/app-info";
 
 export const metadata: Metadata = {
   title: "Bizu Tracker — Estudo Estratégico para Concursos",
   description:
     "Edital verticalizado, ciclos de estudo ponderados, cronômetro líquido, Bizuário por questões, flashcards SM-2 e estatísticas.",
+  authors: [{ name: APP_AUTHOR, url: `mailto:${APP_CONTACT_EMAIL}` }],
+  creator: APP_AUTHOR,
+  publisher: APP_AUTHOR,
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
